@@ -1,0 +1,54 @@
+---
+- name: "Проверить существование исходного файла на Ansible-сервере"
+  ansible.builtin.stat:
+    path: "{{ yandex_latest_link }}"
+  delegate_to: localhost
+  register: source_pkg
+  become: false
+
+- name: "Прервать, если дистрибутив не найден"
+  ansible.builtin.fail:
+    msg: "Символическая ссылка {{ yandex_latest_link }} не существует. Сначала выполните роль download_yandex."
+  when: not source_pkg.stat.exists
+
+- name: "Собрать информацию об установленных пакетах"
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: "Удалить конфликтующий стабильный Яндекс.Браузер (если есть)"
+  ansible.builtin.apt:
+    name: yandex-browser-stable
+    state: absent
+    purge: yes
+  when: "'yandex-browser-stable' in ansible_facts.packages"
+
+- name: "Скопировать пакет на управляемый ПК (следовать по ссылке)"
+  ansible.builtin.copy:
+    src: "{{ yandex_latest_link }}"
+    dest: "{{ yandex_remote_pkg }}"
+    mode: "0644"
+    follow: yes
+
+- name: "Проверить MIME-тип скопированного файла"
+  ansible.builtin.command: "file --brief --mime-type {{ yandex_remote_pkg }}"
+  register: remote_mime
+  changed_when: false
+
+- name: "Убедиться, что файл является DEB-пакетом"
+  ansible.builtin.fail:
+    msg: >-
+      Файл {{ yandex_remote_pkg }} повреждён или не является DEB-пакетом
+      (тип: {{ remote_mime.stdout }}).
+  when:
+    - "'application/vnd.debian.binary-package' not in remote_mime.stdout"
+    - "'application/x-debian-package' not in remote_mime.stdout"
+
+- name: "Установить/обновить Яндекс.Браузер"
+  ansible.builtin.apt:
+    deb: "{{ yandex_remote_pkg }}"
+    state: present
+
+- name: "Удалить временный установочный файл с ПК"
+  ansible.builtin.file:
+    path: "{{ yandex_remote_pkg }}"
+    state: absent

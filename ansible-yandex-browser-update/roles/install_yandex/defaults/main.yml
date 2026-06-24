@@ -1,0 +1,9 @@
+---
+# Каталог на сервере Ansible, где хранятся дистрибутивы
+yandex_repo_dir: "/srv/ansible/yandex"
+
+# Символическая ссылка, указывающая на последнюю версию пакета
+yandex_latest_link: "{{ yandex_repo_dir }}/latest.deb"
+
+# Путь, куда временно копируется пакет на управляемом ПК
+yandex_remote_pkg: "/tmp/yandex-browser-latest.deb"

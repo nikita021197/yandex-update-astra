@@ -1,0 +1,14 @@
+---
+- name: "Скачать дистрибутив Яндекс.Браузера на сервер Ansible"
+  hosts: control
+  gather_facts: true
+  become: true          # ← включаем повышение привилегий
+  roles:
+    - download_yandex
+
+- name: "Установить/обновить Яндекс.Браузер на рабочих станциях"
+  hosts: workstations
+  gather_facts: true
+  become: true
+  roles:
+    - install_yandex

@@ -1,0 +1,26 @@
+---
+# Каталог на сервере Ansible для хранения дистрибутивов
+yandex_repo_dir: "/srv/ansible/yandex"
+
+# Базовый URL репозитория
+yandex_repo_base: "https://repo.yandex.ru/yandex-browser/deb"
+
+# Дистрибутив репозитория (stable, beta)
+yandex_repo_suite: "stable"
+
+# Компонента репозитория
+yandex_repo_component: "main"
+
+# Архитектура
+yandex_repo_arch: "amd64"
+
+# Какое имя пакета искать в индексе:
+#   "yandex-browser-stable"     — обычная версия
+#   "yandex-browser-corporate"  — корпоративная версия
+yandex_package_name: "yandex-browser-corporate"
+
+# Символическая ссылка на последний скачанный пакет
+yandex_latest_link: "{{ yandex_repo_dir }}/latest.deb"
+
+# Файл с сохранённой версией (для сравнения)
+yandex_version_file: "{{ yandex_repo_dir }}/latest_version.txt"

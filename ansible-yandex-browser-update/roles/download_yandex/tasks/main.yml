@@ -1,0 +1,92 @@
+---
+- name: "Создать каталог для дистрибутивов"
+  ansible.builtin.file:
+    path: "{{ yandex_repo_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: "Загрузить индекс пакетов из репозитория"
+  ansible.builtin.uri:
+    url: "{{ yandex_repo_base }}/dists/{{ yandex_repo_suite }}/{{ yandex_repo_component }}/binary-{{ yandex_repo_arch }}/Packages"
+    return_content: yes
+  register: repo_index
+
+- name: "Извлечь данные о нужном пакете ({{ yandex_package_name }})"
+  ansible.builtin.set_fact:
+    pkg_block: "{{ repo_index.content | regex_search('Package: ' ~ yandex_package_name ~ '\\n(?:.*\\n)*?\\n', multiline=True) }}"
+  failed_when: pkg_block == ''
+
+- name: "Получить версию и имя файла"
+  ansible.builtin.set_fact:
+    latest_version: >-
+      {{ pkg_block
+         | regex_search('^Version: .+$', multiline=True)
+         | regex_replace('^Version: ', '') }}
+    latest_filename: >-
+      {{ pkg_block
+         | regex_search('^Filename: .+$', multiline=True)
+         | regex_replace('^Filename: ', '') }}
+
+- name: "Показать найденную версию"
+  ansible.builtin.debug:
+    msg: "В репозитории доступна версия {{ latest_version }} пакета {{ yandex_package_name }} (файл {{ latest_filename }})"
+
+- name: "Проверить, существует ли файл с локальной версией"
+  ansible.builtin.stat:
+    path: "{{ yandex_version_file }}"
+  register: version_file_stat
+
+- name: "Прочитать сохранённую версию (если есть)"
+  ansible.builtin.slurp:
+    src: "{{ yandex_version_file }}"
+  register: saved_version_raw
+  when: version_file_stat.stat.exists
+
+- name: "Сравнить версии"
+  ansible.builtin.set_fact:
+    need_download: >-
+      {{ not version_file_stat.stat.exists
+         or (saved_version_raw.content | b64decode | trim) != latest_version }}
+
+- name: "Скачать новый пакет, если версия изменилась"
+  when: need_download | bool
+  block:
+    - name: "Скачать DEB-пакет из репозитория"
+      ansible.builtin.get_url:
+        url: "{{ yandex_repo_base }}/{{ latest_filename }}"
+        dest: "{{ yandex_repo_dir }}/{{ latest_filename | basename }}"
+        headers:
+          User-Agent: "Mozilla/5.0"
+        mode: "0644"
+
+    - name: "Проверить MIME-тип скачанного файла"
+      ansible.builtin.command: "file --brief --mime-type {{ yandex_repo_dir }}/{{ latest_filename | basename }}"
+      register: pkg_mime
+      changed_when: false
+
+    - name: "Убедиться, что скачан именно DEB-пакет"
+      ansible.builtin.fail:
+        msg: >-
+          Файл {{ latest_filename | basename }} не является DEB-пакетом
+          (тип: {{ pkg_mime.stdout }}). Проверьте репозиторий.
+      when:
+        - "'application/vnd.debian.binary-package' not in pkg_mime.stdout"
+        - "'application/x-debian-package' not in pkg_mime.stdout"
+
+    - name: "Создать/обновить символическую ссылку latest.deb"
+      ansible.builtin.file:
+        src: "{{ yandex_repo_dir }}/{{ latest_filename | basename }}"
+        dest: "{{ yandex_latest_link }}"
+        state: link
+        force: yes
+
+    - name: "Записать новую версию в latest_version.txt"
+      ansible.builtin.copy:
+        content: "{{ latest_version }}"
+        dest: "{{ yandex_version_file }}"
+        mode: "0644"
+
+- name: "Сообщить, что версия не изменилась (пропускаем загрузку)"
+  ansible.builtin.debug:
+    msg: "Локальный пакет уже содержит актуальную версию {{ latest_version }}. Загрузка не требуется."
+  when: not need_download | bool
